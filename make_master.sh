@@ -1,53 +1,97 @@
 #/bin/sh
 
-path=`pwd`
-media_path=$1
-master_img=$2
-boot_scr=$3
+BUILD_WITH_FILE=0
 
-gpt_size=67
-bootloader_size=6488
+usage()
+{
+	echo "Usage:	$0: -f -t value [-b value]\n	or $0 -m value -t value [-b value]\n"
+}
 
-if [ -z $1 ]
-then
-	echo "Need media path"
-	exit 1
+while getopts "fm:t:b:" arg; do
+	case $arg in
+		f)
+			BUILD_WITH_FILE=1
+			;;
+		m)
+			MEDIA_PATH=$OPTARG
+			;;
+		t)
+			TARGET_IMG=$OPTARG
+			;;
+		b)
+			BOOT_SCR=$OPTARG
+			;;
+		:)
+			print "Option - $s requires an argument." $OPTARG
+			exit 1
+			;;
+		?)
+			usage;
+			exit 1
+			;;
+	esac
+done
+
+if [ $# -eq 0 ]; then
+	usage;
+	exit 0
 fi
 
-if [ -z $2 ]
-then
-	echo "Need master target path"
-	exit 1
+# make_master.sh -m media_path -t target_iamge_path
+if [ $BUILD_WITH_FILE -eq 0 ]; then
+	if [ -z $MEDIA_PATH ] || [ -z $TARGET_IMG ]; then
+		echo "Needs: $0 -m media_path -t target_image_path"
+		exit 1
+	fi
+else # make_master.sh -f -t target_image_path
+	if [ -z $TARGET_IMG ]; then
+		echo "Needs: $0 -f -t target_image_path"
+		exit 1
+	fi
 fi
 
-if [ -z $boot_scr ]
-then
-	boot_scr=${path}/boot_script/boot.scr
+ROOT=`pwd`
+GPT_SZ=67
+BOOTLOADER_SZ=6488
+
+if [ -z $BOOT_SCR ]; then
+	BOOT_SCR=${ROOT}/boot_script/boot.scr
 fi
 
-mkdir _temp_
+MOUNT_DIR=${ROOT}/__mnt
+TEMP_DIR=${ROOT}/__temp
 
-sudo dd if=${media_path} of=${master_img} bs=4M
+mkdir ${TEMP_DIR}
+mkdir ${MOUNT_DIR}
 
-dd if=${master_img} of=${path}/_temp_/gpt.img bs=512 count=${gpt_size}
+if [ $BUILD_WITH_FILE -eq 0 ]; then
+	echo "Copy master image from eMMC"
+	sudo dd if=${MEDIA_PATH} of=${TARGET_IMG} bs=4M
+fi
 
-loopdev=$(sudo losetup -P -f --show ${master_img})
+echo "Ready to insert"
+dd if=${TARGET_IMG} of=${TEMP_DIR}/gpt.img bs=512 count=${GPT_SZ}
 
-sudo dd if=${loopdev}p8 of=${path}/_temp_/bootloader.img bs=512 count=${bootloader_size}
+LOOP_DEV=$(sudo losetup -P -f --show ${TARGET_IMG})
 
-sudo mount ${loopdev}p2 /mnt
+sudo dd if=${LOOP_DEV}p8 of=${TEMP_DIR}/bootloader.img bs=512 count=${BOOTLOADER_SZ}
 
-sudo cp ${path}/_temp_/bootloader.img /mnt/
-sudo cp ${path}/_temp_/gpt.img /mnt/
-sudo cp ${boot_scr} /mnt/
+echo "Insert stuffs"
+
+sudo mount ${LOOP_DEV}p2 ${MOUNT_DIR}
+
+sudo cp ${TEMP_DIR}/bootloader.img ${MOUNT_DIR}
+sudo cp ${TEMP_DIR}/gpt.img ${MOUNT_DIR}
+sudo cp ${BOOT_SCR} ${MOUNT_DIR}
 
 sync
 
-sudo umount /mnt
-sudo losetup -d ${loopdev}
+sudo umount ${MOUNT_DIR}
+sudo losetup -d ${LOOP_DEV}
 
-sudo dd if=${path}/_temp_/bootloader.img of=${master_img} bs=512 seek=1 conv=notrunc
+sudo dd if=${TEMP_DIR}/bootloader.img of=${TARGET_IMG} bs=512 seek=1 conv=notrunc
 
-echo "clear stuffs"
+echo "Clear stuffs"
 
-sudo rm -rf _temp_
+rmdir ${MOUNT_DIR}
+sudo rm -rf ${TEMP_DIR}

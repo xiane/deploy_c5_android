@@ -2,32 +2,47 @@
 This project is help to deploy your android master image. becasue of technical issue, the master eMMC image cannot be copied to another eMMC by simply copying it.
 So please make the master eMMC image by this project.
 
-* You can make your own master image to deploy it by the master image making scriptor, make_master.sh.
-* This project contains bootscript for uploading bootloader and master image making scriptor files.
+* This project enables the operation of deployment images on the ODROID-C5 that are not possible via simple copying alone.
+* Through this project, the bootloader is installed during the boot phase and operates normally after the first boot.
 
 ## How to make master image
-1. Insert your target image media (eMMC) to your ubuntu pc. and check it's sysfs node. (ex. /dev/sde)
+First, prepare the eMMC that has been processed for distribution. Alternatively, an image extracted from that eMMC will suffice.
 
-2. Download this project by git command.
+Next, download this project by git command.
 ```
 $ git clone https://github.com/xinae/deploy_c5
 ```
 
-3. Exeucte master image making scriptor.
+If the eMMC is ready, connect it to a PC with Ubuntu installed and execute the command as follows.
 ```
-$ ./make_master.sh ${emmc_sysfs_path} ${target_master_image_path} (optional, ${boot_scr_path})
+$ ./make_master.sh -m <emmc_path> -t <target_master_image_path>
+```
+* ex)
+```
+$ ./make_master.sh -m /dev/sde -t master.img
 ```
 
-4. Now you get the new master image file to deploy it on the ${target_master_image_path}. please install it by your cammands, like 'dd' commands or the etcher.
-* ex
+lternatively, if the extracted file is already prepared, execute the following command.
 ```
-$ sudo dd if=${target_master_image_path} of={target_media_path} bs=512
+$ ./make_master.sh -f -t <target_master_image_path>
 ```
+* ex)
+```
+$ ./make_master.sh -f -t master.img
+```
+
+We have now created a deployable master image.
+
+You just need to copy the master image to the eMMCs you wish to deploy.
+
+When the ODROID-C5 boots for the first time, the mounted script will automatically install the bootloader and help ensure normal operation.
 
 ## Make new boot script file.
-This project provide the boot script file to set the bootloader and default settings. you can easily modify it.
+This project provides a script that automatically installs the bootloader and necessary components during booting. It can be easily modified if needed.
 
-The default boot script file is boot_script/update_hidden.cmd file. and here is a command to use it on the boot sequence.
+The script is located at boot_script/update_hidden.cmd, and the following command must be executed to use it.
 ```
 $ mkimage -A arm64 -C none -T script -d boot_script/update_hidden.cmd boot_script/boot.scr
 ```
+
+If you wish to use a script located in a different position, add the -b <boot.scr_path> option.
